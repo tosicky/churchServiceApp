@@ -5,7 +5,8 @@
     "propresenter_port": 61767,
     "propresenter_timer_name": "Segment Countdown",
     "server_address": "192.168.2.37",
-    "timezone": "America/Moncton"
+    "timezone": "America/Moncton",
+    "audience_background": "default"
   },
   "segments": {
     "Praise and Worship": 900,
@@ -27,7 +28,10 @@
       "Sermon",
       "Dedication"
     ],
-    "current_index": 0
+    "current_index": 1,
+    "duration_overrides": {
+      "Prayers": 300
+    }
   },
   "templates": {
     "Thanksgiving Sunday": {
@@ -44,15 +48,15 @@
     }
   },
   "stage_message": {
-    "text": "Coming Next: Tithe and Offering",
+    "text": "Coming Next: Prayers",
     "expires_at": null,
     "auto": true
   },
   "timer": {
-    "name": "Praise and Worship",
-    "duration": 900,
+    "name": "Tithe and Offering",
+    "duration": 600,
     "status": "idle",
-    "frozen_remaining": 900,
+    "frozen_remaining": 600,
     "target_timestamp": null
   },
   "service_countdown": {

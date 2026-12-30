@@ -5,6 +5,7 @@ import { Modal } from './ui/Modal';
 import { Field, inputClass } from './ui/Field';
 import { Button } from './ui/Button';
 import { Alert } from './ui/Alert';
+import { ConfirmDialog } from './ui/ConfirmDialog';
 
 interface TemplatesModalProps {
   isOpen: boolean;
@@ -25,6 +26,12 @@ export function TemplatesModal({ isOpen, onClose, onTemplateLoaded }: TemplatesM
   const [loadingTemplate, setLoadingTemplate] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  // One shared confirm dialog for both "load (replaces running queue)" and "delete" - each
+  // just needs the target template name to render its own message/action on confirm.
+  const [pendingConfirm, setPendingConfirm] = useState<
+    { type: 'load'; templateName: string; segmentNames: string[] } | { type: 'delete'; templateName: string } | null
+  >(null);
 
   const handleSaveTemplate = async () => {
     if (!saveName.trim()) {
@@ -49,13 +56,18 @@ export function TemplatesModal({ isOpen, onClose, onTemplateLoaded }: TemplatesM
     }
   };
 
-  const handleLoadTemplate = async (templateName: string, segmentNames: string[]) => {
+  const handleLoadTemplate = (templateName: string, segmentNames: string[]) => {
     // Loading a template replaces the entire queue - confirm if the current one is actually
     // underway, so a stray tap mid-service can't silently wipe it.
-    if (queue.current_index > -1 && !confirm(`Load "${templateName}"? This replaces the current queue and stops the running segment.`)) {
+    if (queue.current_index > -1) {
+      setPendingConfirm({ type: 'load', templateName, segmentNames });
       return;
     }
+    performLoadTemplate(templateName, segmentNames);
+  };
 
+  const performLoadTemplate = async (templateName: string, segmentNames: string[]) => {
+    setPendingConfirm(null);
     // The broadcasting load endpoint doesn't validate segments still exist (unlike the
     // non-broadcasting one it replaced here) - check client-side first, since we already
     // have the current segment library from the shared context.
@@ -83,9 +95,12 @@ export function TemplatesModal({ isOpen, onClose, onTemplateLoaded }: TemplatesM
     }
   };
 
-  const handleDeleteTemplate = async (templateName: string) => {
-    if (!confirm(`Delete template "${templateName}"?`)) return;
+  const handleDeleteTemplate = (templateName: string) => {
+    setPendingConfirm({ type: 'delete', templateName });
+  };
 
+  const performDeleteTemplate = async (templateName: string) => {
+    setPendingConfirm(null);
     setDeleteError(null);
     const result = await deleteTemplate(templateName);
 
@@ -95,6 +110,7 @@ export function TemplatesModal({ isOpen, onClose, onTemplateLoaded }: TemplatesM
   };
 
   return (
+    <>
     <Modal isOpen={isOpen} onClose={onClose} title="Service Templates">
       {/* Save Current Queue as Template */}
       <div className="mb-8 pb-8 border-b border-line">
@@ -230,5 +246,27 @@ export function TemplatesModal({ isOpen, onClose, onTemplateLoaded }: TemplatesM
         )}
       </div>
     </Modal>
+
+    <ConfirmDialog
+      isOpen={pendingConfirm !== null}
+      title={pendingConfirm?.type === 'delete' ? 'Delete Template?' : 'Load Template?'}
+      message={
+        pendingConfirm?.type === 'delete'
+          ? `Delete template "${pendingConfirm.templateName}"?`
+          : `Load "${pendingConfirm?.templateName}"? This replaces the current queue and stops the running segment.`
+      }
+      confirmLabel={pendingConfirm?.type === 'delete' ? 'Delete' : 'Load'}
+      danger={pendingConfirm?.type === 'delete'}
+      onConfirm={() => {
+        if (!pendingConfirm) return;
+        if (pendingConfirm.type === 'delete') {
+          performDeleteTemplate(pendingConfirm.templateName);
+        } else {
+          performLoadTemplate(pendingConfirm.templateName, pendingConfirm.segmentNames);
+        }
+      }}
+      onCancel={() => setPendingConfirm(null)}
+    />
+    </>
   );
 }

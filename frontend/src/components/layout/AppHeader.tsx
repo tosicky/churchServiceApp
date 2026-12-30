@@ -22,7 +22,11 @@ export function AppHeader({ connected, ppConnected, connectedClients, activeTab,
         </div>
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           <DesktopTabSwitcher active={activeTab} onChange={onTabChange} />
-          <ConnectionBadge wsConnected={connected} ppConnected={ppConnected} showPP={true} connectedClients={connectedClients} />
+          {/* Operator diagnostics, not primary navigation - quieted down (not hidden) so
+              they don't compete with the tabs for attention on an already-tight header. */}
+          <div className="opacity-70">
+            <ConnectionBadge wsConnected={connected} ppConnected={ppConnected} showPP={true} connectedClients={connectedClients} />
+          </div>
           <IconButton onClick={toggleTheme} title={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}>
             {theme === 'light' ? '🌙' : '☀️'}
           </IconButton>

@@ -7,6 +7,7 @@ export interface Settings {
   propresenter_timer_name: string;
   server_address: string;
   timezone: string;
+  audience_background: 'default' | 'christmas' | 'new_year';
 }
 
 export function useSettings() {

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   DndContext,
   PointerSensor,
@@ -15,10 +15,12 @@ import { SortableQueueItem } from '../SortableQueueItem';
 import { Button } from '../ui/Button';
 import { Alert } from '../ui/Alert';
 import { Field, inputClass } from '../ui/Field';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 
 export function RunOfShowPanel() {
   const {
     queue,
+    segments,
     queueLoading,
     queueError,
     clearQueueError,
@@ -26,6 +28,7 @@ export function RunOfShowPanel() {
     moveInQueue,
     removeFromQueue,
     startAtIndex,
+    setItemDuration,
     refetchQueue,
     addSegment,
     addToQueue,
@@ -33,6 +36,9 @@ export function RunOfShowPanel() {
 
   const [loading, setLoading] = useState(false);
   const [startAtError, setStartAtError] = useState<string | null>(null);
+  const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const [durationError, setDurationError] = useState<string | null>(null);
+  const [confirmReplayOpen, setConfirmReplayOpen] = useState(false);
 
   const [showAddForm, setShowAddForm] = useState(false);
   const [newSegmentName, setNewSegmentName] = useState('');
@@ -98,12 +104,8 @@ export function RunOfShowPanel() {
     }
   };
 
-  const handleReplayQueue = async () => {
-    // Only worth confirming once the service is actually underway - resetting an
-    // untouched queue destroys nothing.
-    if (queue.current_index > -1 && !confirm('Restart the queue from the beginning? This stops the current segment.')) {
-      return;
-    }
+  const performReplayQueue = async () => {
+    setConfirmReplayOpen(false);
     setLoading(true);
     try {
       const response = await fetch('/api/queue/reset', { method: 'POST' });
@@ -116,6 +118,39 @@ export function RunOfShowPanel() {
       setLoading(false);
     }
   };
+
+  const handleReplayQueue = () => {
+    // Only worth confirming once the service is actually underway - resetting an
+    // untouched queue destroys nothing.
+    if (queue.current_index > -1) {
+      setConfirmReplayOpen(true);
+      return;
+    }
+    performReplayQueue();
+  };
+
+  // Today's effective duration for a queue segment: the one-off override if the operator
+  // set one (see setItemDuration/useServiceQueue), otherwise the shared Segment Library's.
+  const effectiveDuration = (name: string) =>
+    queue.duration_overrides[name] ?? segments.find((s) => s.name === name)?.duration ?? 0;
+
+  const handleSaveDuration = async (index: number, minutes: number) => {
+    const name = queue.names[index];
+    setDurationError(null);
+    const success = await setItemDuration(name, minutes * 60);
+    if (success) {
+      setEditingIndex(null);
+    } else {
+      setDurationError(`Failed to update "${name}"'s time`);
+    }
+  };
+
+  // If the queue advances while a row is mid-edit (e.g. the operator starts editing an
+  // upcoming segment, then hits Next before saving), drop out of edit mode rather than leave
+  // an editable-looking input on what's now the locked/played segment.
+  useEffect(() => {
+    setEditingIndex(null);
+  }, [queue.current_index]);
 
   const dragSensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
@@ -160,6 +195,11 @@ export function RunOfShowPanel() {
       {startAtError && (
         <Alert tone="error" onDismiss={() => setStartAtError(null)}>
           {startAtError}
+        </Alert>
+      )}
+      {durationError && (
+        <Alert tone="error" onDismiss={() => setDurationError(null)}>
+          {durationError}
         </Alert>
       )}
 
@@ -236,10 +276,16 @@ export function RunOfShowPanel() {
                       disableUp={loading || index <= lockedCount}
                       disableDown={loading || index >= queue.names.length - 1 || index < lockedCount}
                       disableRemove={loading || index < lockedCount}
+                      durationSeconds={effectiveDuration(name)}
+                      isOverridden={name in queue.duration_overrides}
+                      editing={editingIndex === index}
                       onStartAt={handleStartAtSegment}
                       onMoveUp={(i) => handleMoveInQueue(i, 'up')}
                       onMoveDown={(i) => handleMoveInQueue(i, 'down')}
                       onRemove={handleRemoveFromQueue}
+                      onStartEdit={setEditingIndex}
+                      onCancelEdit={() => setEditingIndex(null)}
+                      onSaveDuration={handleSaveDuration}
                     />
                   ))}
                 </div>
@@ -251,6 +297,15 @@ export function RunOfShowPanel() {
           </Button>
         </>
       )}
+
+      <ConfirmDialog
+        isOpen={confirmReplayOpen}
+        title="Replay Queue?"
+        message="Restart the queue from the beginning? This stops the current segment."
+        confirmLabel="Replay"
+        onConfirm={performReplayQueue}
+        onCancel={() => setConfirmReplayOpen(false)}
+      />
     </div>
   );
 }

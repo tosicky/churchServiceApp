@@ -1,7 +1,8 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { ThemeProvider } from './theme/ThemeProvider';
 import { ControllerPage } from './pages/ControllerPage';
-import { DisplayPage } from './pages/DisplayPage';
+import { AudiencePage } from './pages/AudiencePage';
+import { StagePage } from './pages/StagePage';
 
 export default function App() {
   return (
@@ -9,7 +10,10 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<ControllerPage />} />
-          <Route path="/display" element={<DisplayPage />} />
+          {/* Old bookmarked/QR'd URL - keep working, just redirect to the audience screen */}
+          <Route path="/display" element={<Navigate to="/display/audience" replace />} />
+          <Route path="/display/audience" element={<AudiencePage />} />
+          <Route path="/display/stage" element={<StagePage />} />
         </Routes>
       </BrowserRouter>
     </ThemeProvider>

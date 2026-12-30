@@ -75,6 +75,7 @@ class StateManager:
                 "propresenter_timer_name": os.environ.get("PROPRESENTER_TIMER_NAME", "Segment Countdown"),
                 "server_address": "",  # Operator sets this once for QR code sharing
                 "timezone": "UTC",  # Operator sets this via Setup for weekly recurrence
+                "audience_background": "default",  # Seasonal theme for /display/audience
             },
             "segments": {
                 "Praise and Worship": 900,      # 15 minutes
@@ -87,6 +88,7 @@ class StateManager:
             "queue": {
                 "names": [],
                 "current_index": -1,
+                "duration_overrides": {},
             },
             "templates": {},
             "stage_message": {

@@ -35,9 +35,10 @@ export function QuickStartPanel() {
     <div>
       <button
         onClick={() => setExpanded(!expanded)}
-        className="text-sm font-semibold text-content-secondary hover:text-content transition"
+        className="flex items-center gap-2 text-sm font-semibold text-content-secondary hover:text-content transition"
       >
-        {expanded ? '▼' : '▶'} Start an unplanned segment
+        <span aria-hidden="true">➕</span> Start an unplanned segment
+        <span aria-hidden="true" className="text-xs">{expanded ? '▼' : '▶'}</span>
       </button>
       {expanded && (
         <div className="mt-3 space-y-3">

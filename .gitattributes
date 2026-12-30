@@ -1,0 +1,8 @@
+# Force LF line endings for shell scripts regardless of platform/Git settings - a CRLF
+# shebang line ("#!/bin/sh\r") breaks the script inside the Linux container and shows up as
+# a misleading "no such file or directory" at `docker compose up --build` on Windows.
+*.sh text eol=lf
+
+# Everything else: let Git normalize line endings to LF in the repo, but don't force the
+# checkout - no reason to touch files (configs, source) that aren't shebang-sensitive.
+* text=auto

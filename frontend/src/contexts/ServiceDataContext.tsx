@@ -30,6 +30,7 @@ interface ServiceDataContextValue {
   addToQueue: (segmentName: string) => Promise<boolean>;
   removeFromQueue: (index: number) => Promise<boolean>;
   moveInQueue: (fromIndex: number, toIndex: number) => Promise<boolean>;
+  setItemDuration: (name: string, durationSeconds: number | null) => Promise<boolean>;
   refetchQueue: () => Promise<void>;
 }
 
@@ -60,8 +61,9 @@ export function ServiceDataProvider({ children }: { children: ReactNode }) {
     addToQueue,
     removeFromQueue,
     moveInQueue,
+    setItemDuration,
     refetch: refetchQueue,
-  } = useServiceQueue(state?.queue_names, liveCurrentIndex);
+  } = useServiceQueue(state?.queue_names, liveCurrentIndex, state?.queue_duration_overrides);
 
   return (
     <ServiceDataContext.Provider
@@ -85,6 +87,7 @@ export function ServiceDataProvider({ children }: { children: ReactNode }) {
         addToQueue,
         removeFromQueue,
         moveInQueue,
+        setItemDuration,
         refetchQueue,
       }}
     >
