@@ -28,9 +28,10 @@ export function LiveTab() {
       <Card>
         <button
           onClick={() => setShowStageMessage((v) => !v)}
-          className="text-sm font-semibold text-content-secondary hover:text-content transition"
+          className="flex items-center gap-2 text-sm font-semibold text-content-secondary hover:text-content transition"
         >
-          {showStageMessage ? '▼' : '▶'} Stage Message
+          <span aria-hidden="true">💬</span> Stage Message
+          <span aria-hidden="true" className="text-xs">{showStageMessage ? '▼' : '▶'}</span>
         </button>
         {showStageMessage && (
           <div className="mt-3">

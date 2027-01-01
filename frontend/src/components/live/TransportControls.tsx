@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { useServiceData } from '../../contexts/ServiceDataContext';
 import { useTimerControls } from '../../hooks/useTimerControls';
 import { Button } from '../ui/Button';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 
 // The hero control: the single most-used action during a live service, given the
 // visual primacy it previously lacked entirely (it was the 7th of 9 same-weight
@@ -8,6 +10,7 @@ import { Button } from '../ui/Button';
 export function TransportControls() {
   const { state, queue, advanceQueue, startAtIndex, queueLoading } = useServiceData();
   const controls = useTimerControls(state);
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
 
   const handleAdvance = async () => {
     const success = await advanceQueue();
@@ -21,10 +24,10 @@ export function TransportControls() {
     if (!success) alert('Failed to go back a segment');
   };
 
-  const handleReset = () => {
-    if (confirm('Reset the timer? This stops the current countdown.')) {
-      controls.reset();
-    }
+  const handleReset = () => setConfirmResetOpen(true);
+  const performReset = () => {
+    setConfirmResetOpen(false);
+    controls.reset();
   };
 
   const canStart = Boolean(state?.name && state.duration);
@@ -65,6 +68,16 @@ export function TransportControls() {
           ↺ Reset
         </Button>
       </div>
+
+      <ConfirmDialog
+        isOpen={confirmResetOpen}
+        title="Reset Timer?"
+        message="Reset the timer? This stops the current countdown."
+        confirmLabel="Reset"
+        danger
+        onConfirm={performReset}
+        onCancel={() => setConfirmResetOpen(false)}
+      />
     </div>
   );
 }

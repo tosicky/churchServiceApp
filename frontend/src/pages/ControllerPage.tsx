@@ -19,6 +19,10 @@ function ControllerPageInner() {
   const handleTabChange = (tab: TabId) => {
     setActiveTab(tab);
     localStorage.setItem('activeTab', tab);
+    // Live and Setup share the page's own scroll position (Live stays mounted, Setup
+    // mounts fresh) - without this, switching tabs mid-scroll lands the new tab at
+    // whatever pixel offset the old one happened to be at, which reads as broken.
+    window.scrollTo(0, 0);
   };
 
   useEffect(() => {

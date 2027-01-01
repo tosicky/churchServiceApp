@@ -35,11 +35,24 @@ class SettingsModel(BaseModel):
     timezone: str = "UTC"  # IANA zone (e.g. "America/Moncton"), used only by the "weekly"
     # recurring service-start countdown to resolve "next Sunday at X" - set from the Setup UI,
     # not server env/infra config, so it's never silently missing on a fresh deployment
+    audience_background: Literal["default", "christmas", "new_year"] = "default"
+    # Seasonal background theme for the /display/audience screen only - the stage/confidence
+    # monitor (/display/stage) always uses the plain canvas/dark theme.
 
 
 class QueueModel(BaseModel):
     names: list[str]
     current_index: int = -1
+    duration_overrides: dict[str, int] = {}
+    # Per-instance duration override for today's queue, keyed by segment name - independent
+    # of the shared Segment Library duration, so an operator can shorten/lengthen "just
+    # today's Sermon" without changing it for every other queue/template that uses it.
+    # Only applies to upcoming (not yet played/active) segments - see PUT /api/queue/duration.
+
+
+class SetQueueDurationRequest(BaseModel):
+    name: str
+    duration: Optional[int] = None  # None clears the override, reverting to the library duration
 
 
 class TemplateModel(BaseModel):

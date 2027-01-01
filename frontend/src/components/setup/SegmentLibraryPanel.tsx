@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useServiceData } from '../../contexts/ServiceDataContext';
 import { Button } from '../ui/Button';
 import { Field, inputClass } from '../ui/Field';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 
 export function SegmentLibraryPanel() {
   const { segments, addSegment, updateSegment, deleteSegment, queue, addToQueue } = useServiceData();
@@ -13,6 +14,7 @@ export function SegmentLibraryPanel() {
   const [editingSegment, setEditingSegment] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
   const [editDuration, setEditDuration] = useState(0);
+  const [pendingDelete, setPendingDelete] = useState<string | null>(null);
 
   const isSegmentInQueue = (segmentName: string) => queue.names.includes(segmentName);
 
@@ -63,8 +65,12 @@ export function SegmentLibraryPanel() {
     }
   };
 
-  const handleDeleteSegment = async (segmentName: string) => {
-    if (!confirm(`Delete "${segmentName}"?`)) return;
+  const handleDeleteSegment = (segmentName: string) => {
+    setPendingDelete(segmentName);
+  };
+
+  const performDeleteSegment = async (segmentName: string) => {
+    setPendingDelete(null);
     setLoading(true);
     try {
       await deleteSegment(segmentName);
@@ -181,6 +187,16 @@ export function SegmentLibraryPanel() {
           </div>
         ))}
       </div>
+
+      <ConfirmDialog
+        isOpen={pendingDelete !== null}
+        title="Delete Segment?"
+        message={`Delete "${pendingDelete}"? This removes it from the library - any queue or template still referencing it will be affected.`}
+        confirmLabel="Delete"
+        danger
+        onConfirm={() => pendingDelete && performDeleteSegment(pendingDelete)}
+        onCancel={() => setPendingDelete(null)}
+      />
     </div>
   );
 }

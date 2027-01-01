@@ -8,6 +8,7 @@ export interface TimerState {
   queue_position?: number | null;
   queue_length?: number | null;
   queue_names?: string[];
+  queue_duration_overrides?: Record<string, number>;
   service_countdown?: {
     enabled: boolean;
     recurrence: 'once' | 'weekly';
@@ -17,6 +18,7 @@ export interface TimerState {
     resolved_target_timestamp: number | null;
   } | null;
   connected_clients?: number;
+  audience_background?: 'default' | 'christmas' | 'new_year';
 }
 
 export async function getTimerState(): Promise<TimerState> {

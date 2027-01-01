@@ -12,7 +12,7 @@ from .timer_engine import TimerEngine
 from .connection_manager import ConnectionManager
 from .propresenter_client import ProPresenterClient
 from .config import Settings, get_settings
-from .models import TimerStateModel, StartRequest, AdjustRequest, SettingsModel, QueueModel, TemplateModel, SendStageMessageRequest, StageMessageModel, ServiceCountdownModel
+from .models import TimerStateModel, StartRequest, AdjustRequest, SettingsModel, QueueModel, TemplateModel, SendStageMessageRequest, StageMessageModel, ServiceCountdownModel, SetQueueDurationRequest
 from .storage import StateManager
 
 logger = logging.getLogger(__name__)
@@ -30,6 +30,12 @@ def get_local_ip():
         return ip
     except Exception:
         return "127.0.0.1"
+
+
+def get_effective_duration(segment_name: str) -> int:
+    """The duration (seconds) to actually start `segment_name` with: today's per-queue
+    override if one is set, otherwise the shared Segment Library's duration."""
+    return queue.get("duration_overrides", {}).get(segment_name, segments[segment_name])
 
 
 def get_next_segment_name() -> str | None:
@@ -291,12 +297,14 @@ async def ticking_loop():
                 state_dict["queue_position"] = queue["current_index"] + 1 if queue["names"] else None
                 state_dict["queue_length"] = len(queue["names"]) if queue["names"] else None
                 state_dict["queue_names"] = queue["names"]
+                state_dict["queue_duration_overrides"] = queue.get("duration_overrides", {})
                 state_dict["stage_message"] = {
                     "text": current_display_message,
                     "expires_at": stage_message.get("expires_at")
                 }
                 state_dict["service_countdown"] = countdown_state
                 state_dict["connected_clients"] = len(manager.active_connections)
+                state_dict["audience_background"] = app_state["settings"].get("audience_background", "default")
                 await manager.broadcast(state_dict)
 
             # Keep ProPresenter's stage message in sync with our computed display text
@@ -399,8 +407,10 @@ def build_full_state_dict() -> dict:
     state_dict["queue_position"] = queue["current_index"] + 1 if queue["names"] else None
     state_dict["queue_length"] = len(queue["names"]) if queue["names"] else None
     state_dict["queue_names"] = queue["names"]
+    state_dict["queue_duration_overrides"] = queue.get("duration_overrides", {})
     state_dict["service_countdown"] = get_service_countdown_state()
     state_dict["connected_clients"] = len(manager.active_connections)
+    state_dict["audience_background"] = app_state["settings"].get("audience_background", "default")
     return state_dict
 
 
@@ -687,6 +697,11 @@ async def update_queue(queue_model: QueueModel) -> QueueModel:
 
     queue["names"] = new_names
     queue["current_index"] = new_index
+    # Drop overrides for any segment no longer in the queue, so they don't linger orphaned
+    # in state.json if the segment is re-added later (it should start fresh from then on).
+    queue["duration_overrides"] = {
+        name: duration for name, duration in queue.get("duration_overrides", {}).items() if name in new_names
+    }
     app_state["queue"] = queue
 
     # Recompute the auto "Coming Next" message and push it to ProPresenter, unless an
@@ -708,10 +723,53 @@ async def update_queue(queue_model: QueueModel) -> QueueModel:
     state_dict["queue_position"] = queue["current_index"] + 1 if queue["names"] else None
     state_dict["queue_length"] = len(queue["names"]) if queue["names"] else None
     state_dict["queue_names"] = queue["names"]
+    state_dict["queue_duration_overrides"] = queue.get("duration_overrides", {})
     state_dict["stage_message"] = {
         "text": get_display_stage_message(),
         "expires_at": stage_message.get("expires_at"),
     }
+    await manager.broadcast(state_dict)
+
+    return QueueModel(**queue)
+
+
+@app.put("/api/queue/duration")
+async def set_queue_item_duration(payload: SetQueueDurationRequest) -> QueueModel:
+    """Set (or clear, with duration=None) a per-instance duration override for one upcoming
+    queue segment - today's adjustment only, independent of the shared Segment Library.
+
+    Only applies to segments that haven't played and aren't currently playing: the active
+    segment's remaining time is adjusted via /api/timer/add and /api/timer/subtract instead,
+    so there's exactly one way to change a running timer.
+    """
+    from fastapi import HTTPException
+
+    if payload.name not in queue["names"]:
+        raise HTTPException(status_code=400, detail=f"'{payload.name}' is not in the current queue")
+
+    index = queue["names"].index(payload.name)
+    if index <= queue["current_index"]:
+        raise HTTPException(
+            status_code=409,
+            detail="Cannot edit a segment that's already played or is currently playing - use the running-timer adjust controls instead",
+        )
+
+    overrides = queue.setdefault("duration_overrides", {})
+    if payload.duration is None or payload.duration == segments.get(payload.name):
+        overrides.pop(payload.name, None)
+    else:
+        overrides[payload.name] = payload.duration
+
+    app_state["queue"] = queue
+    state_manager.save_state(app_state)
+
+    state = engine.state()
+    state_dict = state.to_dict()
+    state_dict["next_segment_name"] = get_next_segment_name()
+    state_dict["queue_position"] = queue["current_index"] + 1 if queue["names"] else None
+    state_dict["queue_length"] = len(queue["names"]) if queue["names"] else None
+    state_dict["queue_names"] = queue["names"]
+    state_dict["queue_duration_overrides"] = queue.get("duration_overrides", {})
     await manager.broadcast(state_dict)
 
     return QueueModel(**queue)
@@ -733,7 +791,7 @@ async def advance_queue() -> TimerStateModel:
     unplanned_segment_active = False
     queue["current_index"] = next_index
     segment_name = queue["names"][next_index]
-    segment_duration = segments[segment_name]
+    segment_duration = get_effective_duration(segment_name)
 
     # Start the timer with this segment
     state = engine.start(name=segment_name, duration=segment_duration)
@@ -749,6 +807,7 @@ async def advance_queue() -> TimerStateModel:
     state_dict["queue_position"] = queue["current_index"] + 1
     state_dict["queue_length"] = len(queue["names"])
     state_dict["queue_names"] = queue["names"]
+    state_dict["queue_duration_overrides"] = queue.get("duration_overrides", {})
     await manager.broadcast(state_dict)
 
     # Update stage message to show next segment, or blank the display once the queue is done
@@ -826,7 +885,7 @@ async def start_at_queue_index(index: int) -> dict:
     if segment_name not in segments:
         return {"success": False, "error": f"Segment not found: {segment_name}"}
 
-    duration_seconds = segments[segment_name]
+    duration_seconds = get_effective_duration(segment_name)
 
     # Actually start the countdown (not just load it idle) - this is "start at",
     # matching what advance_queue's "Next Segment" does.
@@ -851,6 +910,7 @@ async def start_at_queue_index(index: int) -> dict:
     state_dict["queue_position"] = queue["current_index"] + 1 if queue["names"] else None
     state_dict["queue_length"] = len(queue["names"]) if queue["names"] else None
     state_dict["queue_names"] = queue["names"]
+    state_dict["queue_duration_overrides"] = queue.get("duration_overrides", {})
     await manager.broadcast(state_dict)
 
     return {"success": True, "message": f"Starting from segment {index + 1}: {segment_name}"}
@@ -876,6 +936,7 @@ async def load_template_to_queue(template_name: str) -> dict:
     # Load segments into queue
     queue["names"] = segment_names.copy()
     queue["current_index"] = -1  # Reset to beginning
+    queue["duration_overrides"] = {}  # A freshly loaded template starts clean
     unplanned_segment_active = False
     app_state["queue"] = queue
     state_manager.save_state(app_state)
@@ -895,7 +956,13 @@ async def load_template_to_queue(template_name: str) -> dict:
     ))
 
     # Broadcast both queue and timer updates
-    await manager.broadcast(timer_state.to_dict())
+    state_dict = timer_state.to_dict()
+    state_dict["next_segment_name"] = get_next_segment_name()
+    state_dict["queue_position"] = queue["current_index"] + 1 if queue["names"] else None
+    state_dict["queue_length"] = len(queue["names"]) if queue["names"] else None
+    state_dict["queue_names"] = queue["names"]
+    state_dict["queue_duration_overrides"] = queue.get("duration_overrides", {})
+    await manager.broadcast(state_dict)
 
     return {
         "success": True,

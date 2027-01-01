@@ -1,75 +1,40 @@
-import { useEffect, useState, useRef } from 'react';
 import { useTimerSocket } from '../hooks/useTimerSocket';
 import { useServiceCountdownTicker } from '../hooks/useServiceCountdownTicker';
 import { useTheme } from '../theme/ThemeProvider';
+import { useFullscreen } from '../hooks/useFullscreen';
+import { useCleanMode } from '../hooks/useCleanMode';
 import { TimerReadout } from '../components/TimerReadout';
 import { ServiceStartCountdown } from '../components/ServiceStartCountdown';
 import { ConnectionBadge } from '../components/ConnectionBadge';
 import { IconButton } from '../components/ui/IconButton';
 
-export function DisplayPage() {
+// The stage/confidence monitor facing the platform. Plain, theme-following display - no
+// seasonal background (that's the Audience page's job, see AudiencePage.tsx).
+export function StagePage() {
   const { state, connected } = useTimerSocket();
   const countdown = useServiceCountdownTicker(
     state?.service_countdown?.enabled ?? false,
     state?.service_countdown?.resolved_target_timestamp ?? null
   );
   const { theme, toggleTheme } = useTheme();
-  const [isFullscreen, setIsFullscreen] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    // Check fullscreen status on load
-    const handleFullscreenChange = () => {
-      setIsFullscreen(!!document.fullscreenElement);
-    };
-
-    document.addEventListener('fullscreenchange', handleFullscreenChange);
-    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
-  }, []);
-
-  const fullscreenSupported = typeof document !== 'undefined' && document.fullscreenEnabled;
-
-  const handleFullscreen = async () => {
-    if (!containerRef.current) return;
-
-    try {
-      if (!isFullscreen) {
-        await containerRef.current.requestFullscreen();
-        setIsFullscreen(true);
-      } else {
-        await document.exitFullscreen();
-        setIsFullscreen(false);
-      }
-    } catch (error) {
-      console.error('Fullscreen request failed:', error);
-    }
-  };
-
-  const handleKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'f' || e.key === 'F') {
-      handleFullscreen();
-    }
-  };
-
-  useEffect(() => {
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isFullscreen]);
+  const { containerRef, isFullscreen, fullscreenSupported, toggleFullscreen } = useFullscreen();
+  const clean = useCleanMode();
 
   return (
     <div
       ref={containerRef}
       className="w-full min-h-screen h-[100dvh] overflow-hidden flex flex-col items-center justify-center relative bg-canvas text-content"
     >
-      {/* Connection Badge - Top Left */}
-      <div className="absolute top-4 left-4">
-        <ConnectionBadge wsConnected={connected} />
-      </div>
+      {/* Connection Badge - Top Left (hidden in clean mode, e.g. an OBS Browser Source others see) */}
+      {!clean && (
+        <div className="absolute top-4 left-4">
+          <ConnectionBadge wsConnected={connected} />
+        </div>
+      )}
 
-      {/* Fullscreen Button - Top Right (hidden when fullscreen or unsupported, e.g. iOS Safari) */}
-      {!isFullscreen && fullscreenSupported && (
-        <IconButton onClick={handleFullscreen} className="absolute top-4 right-4" title="Press 'F' or click to toggle fullscreen">
+      {/* Fullscreen Button - Top Right (hidden when fullscreen, unsupported, or clean) */}
+      {!clean && !isFullscreen && fullscreenSupported && (
+        <IconButton onClick={toggleFullscreen} className="absolute top-4 right-4" title="Press 'F' or click to toggle fullscreen">
           ⛶
         </IconButton>
       )}
@@ -91,8 +56,8 @@ export function DisplayPage() {
         )}
       </div>
 
-      {/* Theme Toggle (hidden in fullscreen) */}
-      {!isFullscreen && (
+      {/* Theme Toggle (hidden in fullscreen or clean mode) */}
+      {!clean && !isFullscreen && (
         <IconButton
           onClick={toggleTheme}
           className="absolute bottom-4 left-4"
@@ -102,8 +67,8 @@ export function DisplayPage() {
         </IconButton>
       )}
 
-      {/* ESC to Exit Fullscreen - Bottom Right (only in fullscreen) */}
-      {isFullscreen && (
+      {/* ESC to Exit Fullscreen - Bottom Right (only in fullscreen, hidden in clean mode) */}
+      {!clean && isFullscreen && (
         <div className="absolute bottom-4 right-4 text-content-muted text-xs">
           Press ESC to exit fullscreen
         </div>

@@ -1,5 +1,6 @@
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import { useState } from 'react';
 import { Button } from './ui/Button';
 
 interface SortableQueueItemProps {
@@ -11,10 +12,16 @@ interface SortableQueueItemProps {
   disableUp: boolean;
   disableDown: boolean;
   disableRemove: boolean;
+  durationSeconds: number;
+  isOverridden: boolean;
+  editing: boolean;
   onStartAt: (index: number) => void;
   onMoveUp: (index: number) => void;
   onMoveDown: (index: number) => void;
   onRemove: (index: number) => void;
+  onStartEdit: (index: number) => void;
+  onCancelEdit: () => void;
+  onSaveDuration: (index: number, minutes: number) => void;
 }
 
 export function SortableQueueItem({
@@ -26,15 +33,23 @@ export function SortableQueueItem({
   disableUp,
   disableDown,
   disableRemove,
+  durationSeconds,
+  isOverridden,
+  editing,
   onStartAt,
   onMoveUp,
   onMoveDown,
   onRemove,
+  onStartEdit,
+  onCancelEdit,
+  onSaveDuration,
 }: SortableQueueItemProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: name,
     disabled: locked,
   });
+
+  const [draftMinutes, setDraftMinutes] = useState(() => Math.round(durationSeconds / 60));
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -45,6 +60,18 @@ export function SortableQueueItem({
   const isPlayed = index < currentIndex;
   const isCurrent = index === currentIndex;
   const isNext = index === currentIndex + 1;
+  // The currently-playing (and already-played) segment's time is adjusted via the running
+  // timer's own +1m/-1m controls, not this editor - there's exactly one way to change it.
+  const editable = !locked;
+
+  const handleStartEdit = () => {
+    setDraftMinutes(Math.round(durationSeconds / 60));
+    onStartEdit(index);
+  };
+
+  const handleSave = () => {
+    onSaveDuration(index, Math.max(1, draftMinutes || 1));
+  };
 
   return (
     <div
@@ -88,6 +115,38 @@ export function SortableQueueItem({
         {isNext && !isCurrent && <span className="ml-2 text-xs font-semibold text-accent">Up Next</span>}
         {isPlayed && <span className="ml-2 text-xs text-content-muted">✓</span>}
       </button>
+
+      {editing ? (
+        <div className="flex items-center gap-1 shrink-0">
+          <input
+            type="number"
+            min={1}
+            value={draftMinutes}
+            onChange={(e) => setDraftMinutes(parseInt(e.target.value) || 0)}
+            disabled={loading}
+            autoFocus
+            className="w-16 px-2 py-1.5 text-sm text-center border border-line rounded-md bg-surface text-content focus:outline-none focus:ring-2 focus:ring-accent"
+          />
+          <span className="text-xs text-content-muted">m</span>
+          <Button onClick={handleSave} disabled={loading} variant="success" size="sm">
+            ✓
+          </Button>
+          <Button onClick={onCancelEdit} disabled={loading} variant="secondary" size="sm">
+            ✕
+          </Button>
+        </div>
+      ) : (
+        <button
+          onClick={() => editable && handleStartEdit()}
+          disabled={loading || !editable}
+          title={editable ? 'Edit this segment\'s time for today' : "Already playing/played - use the running timer's +/- controls"}
+          className={`shrink-0 px-2 py-1 text-xs font-medium rounded-md transition ${
+            isOverridden ? 'bg-accent-soft text-accent' : 'text-content-muted'
+          } ${editable ? 'hover:bg-surface-subtle cursor-pointer' : 'cursor-default'}`}
+        >
+          {Math.round(durationSeconds / 60)}m{isOverridden ? ' ✎' : ''}
+        </button>
+      )}
 
       <div className="flex gap-1 ml-auto shrink-0">
         <Button onClick={() => onMoveUp(index)} disabled={disableUp} variant="ghost" size="sm" className="min-w-[44px]">

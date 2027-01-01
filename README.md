@@ -66,7 +66,7 @@ The frontend dev server starts on `http://localhost:5173`.
    - Set segment name and duration
    - Click Start/Pause/Reset/+1/+5/-1 buttons
    
-2. **Display**: [http://localhost:5173/display](http://localhost:5173/display)
+2. **Display**: [http://localhost:5173/display/audience](http://localhost:5173/display/audience) (or `/display/stage` for the stage/confidence monitor - see [Multi-Screen Setup](#multi-screen-setup))
    - Open in a second tab or window
    - Full-screen mode: press F11
    - Both tabs should countdown in lockstep
@@ -94,7 +94,8 @@ docker compose up --build
 ```
 
 - **Controller UI**: [http://localhost/](http://localhost/)
-- **Display Screen**: [http://localhost/display](http://localhost/display)
+- **Audience Display**: [http://localhost/display/audience](http://localhost/display/audience)
+- **Stage Display**: [http://localhost/display/stage](http://localhost/display/stage)
 - **API**: [http://localhost/api/timer/state](http://localhost/api/timer/state)
 
 To customize ProPresenter settings, edit `docker-compose.yml`:
@@ -106,6 +107,21 @@ environment:
   - PROPRESENTER_TIMER_NAME=Service Timer
 ```
 
+### Windows: "docker-entrypoint.sh: no such file or directory"
+
+On Windows, the frontend build can fail at container startup with an error claiming
+`/docker-entrypoint.sh` is missing or not found, even though the file is clearly present in
+`frontend/`. This isn't a missing file - it's Git on Windows checking the repo out with CRLF
+line endings by default, which corrupts the script's `#!/bin/sh` shebang line (the container's
+shell sees `#!/bin/sh\r` and can't find that interpreter). This repo now ships a
+`.gitattributes` forcing shell scripts to LF, so a fresh clone is unaffected; if you cloned
+before that fix (or still hit it), either:
+
+- Re-clone the repo, or
+- Run `git add --renormalize . && git commit -m "Normalize line endings"` in your existing
+  clone, or
+- Convert just the one file: in Git Bash, `sed -i 's/\r$//' frontend/docker-entrypoint.sh`.
+
 ## Network Operations
 
 ### Recommended Setup: Laptop + External Monitor
@@ -115,7 +131,7 @@ This is the ideal setup for a single-operator service:
 ```
 Laptop (Docker running)
 ├─ Browser Tab 1: http://localhost/ (Controller)
-└─ Browser Tab 2: http://localhost/display (External Monitor via HDMI)
+└─ Browser Tab 2: http://localhost/display/audience (External Monitor via HDMI)
    
 Both pages sync perfectly via WebSocket
 ```
@@ -123,7 +139,7 @@ Both pages sync perfectly via WebSocket
 **Setup Instructions:**
 1. Start Docker: `docker compose up --build`
 2. On **Laptop**: Open browser → `http://localhost/` (Controller page)
-3. On **External Monitor**: Open browser → `http://localhost/display` (Full-screen countdown)
+3. On **External Monitor**: Open browser → `http://localhost/display/audience` (Full-screen countdown)
 4. Both update in real-time from the same backend
 
 ### Multi-Device Access (Smartphone/Tablet)
@@ -158,10 +174,10 @@ Once Docker is running on your laptop with a static IP (e.g., `192.168.1.100`):
 | Device | Access URL | Role |
 |--------|-----------|------|
 | **Laptop Browser** | `http://localhost/` | Controller (full features) |
-| **External Monitor** | `http://192.168.1.100/display` | Main display (full-screen) |
-| **Tablet** | `http://192.168.1.100/display` | Stage/confidence monitor |
+| **External Monitor** | `http://192.168.1.100/display/audience` | Main display (full-screen, seasonal background) |
+| **Tablet** | `http://192.168.1.100/display/stage` | Stage/confidence monitor |
 | **Phone** | `http://192.168.1.100/` | Backup controller or monitoring |
-| **TV (standalone)** | `http://192.168.1.100/display` | Secondary display |
+| **TV (standalone)** | `http://192.168.1.100/display/audience` | Secondary display |
 
 #### Step 3: Easy URL Sharing
 
@@ -181,7 +197,8 @@ hostname  # macOS/Linux
 
 # Access from any device:
 http://<your-laptop-name>.local/
-http://<your-laptop-name>.local/display
+http://<your-laptop-name>.local/display/audience
+http://<your-laptop-name>.local/display/stage
 ```
 
 **Pros:** No static IP configuration needed  
@@ -195,8 +212,8 @@ Church WiFi Network (closed LAN)
 │  ├─ Backend (FastAPI, port 8000)
 │  └─ Frontend (nginx, port 80)
 │
-├─ External Monitor → http://192.168.1.100/display
-├─ Tablet (Stage) → http://192.168.1.100/display
+├─ External Monitor → http://192.168.1.100/display/audience
+├─ Tablet (Stage) → http://192.168.1.100/display/stage
 ├─ Phone (Backup) → http://192.168.1.100/
 └─ Laptop Browser → http://localhost/ or http://192.168.1.100/
 ```
@@ -228,9 +245,9 @@ The **Controller page shows:**
 
 ## Multi-Screen Setup
 
-### TV/Monitor Display
+### TV/Monitor Display (Audience)
 1. Find the host machine's local IP: `ipconfig` (Windows) or `ifconfig` (macOS/Linux)
-2. On the TV/monitor machine, open a browser to: `http://<HOST_IP>/display`
+2. On the TV/monitor machine, open a browser to: `http://<HOST_IP>/display/audience`
 3. **Go fullscreen** (3 options):
    - Click the "⛶ Fullscreen" button (top-right corner of display)
    - Press `F` key
@@ -238,6 +255,32 @@ The **Controller page shows:**
 4. Press `ESC` or `F` to exit fullscreen
 
 **Note:** The app fullscreen (⛶ button or `F` key) hides the browser chrome completely for a cleaner display. Native browser fullscreen (`F11`) works too but may show OS elements.
+
+**Seasonal background:** this is the one screen with no light/dark toggle - instead it always
+renders on a fixed dark background, whose **theme** is set from the Controller:
+**Setup tab → ⚙️ Open Settings → Audience Display → Background theme** (`Default`,
+`Christmas`, `New Year / Crossover`). Changing it updates every open audience screen live,
+without a refresh - handy for swapping in a seasonal look for Christmas or a New Year's Eve
+crossover service.
+
+### Stage/Confidence Monitor Display
+
+A second, separate display route for whatever screen faces the platform/stage rather than the
+congregation - a plain countdown with the normal light/dark toggle, no seasonal theming:
+
+1. On the stage monitor/tablet, open a browser to: `http://<HOST_IP>/display/stage`
+2. Fullscreen and exit the same way as the audience display (⛶ button, `F`, or `F11`)
+
+### OBS / Streaming (Public-Facing Display)
+
+Both `/display/audience` and `/display/stage` work directly as an OBS **Browser Source** -
+add one, point it at the URL, and set its width/height to match your canvas resolution (e.g.
+1920x1080) so the countdown's `vw`/`vh`-based font sizing scales correctly.
+
+Append `?clean=1` to either URL (e.g. `http://<HOST_IP>/display/audience?clean=1`) when the
+page will be seen by the congregation or a stream, not just the operator - it hides the
+connection badge, fullscreen button, theme toggle, and "Press ESC" hint, leaving just the
+countdown.
 
 ### ProPresenter Stage Display Integration
 
@@ -408,7 +451,8 @@ ws.onmessage = (event) => {
 │   │   ├── index.css
 │   │   ├── pages/
 │   │   │   ├── ControllerPage.tsx
-│   │   │   └── DisplayPage.tsx
+│   │   │   ├── AudiencePage.tsx
+│   │   │   └── StagePage.tsx
 │   │   ├── components/
 │   │   │   ├── TimerReadout.tsx
 │   │   │   ├── ControlPanel.tsx

@@ -59,6 +59,24 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
           </Field>
 
           <div className="border-t border-line pt-4">
+            <h3 className="font-semibold mb-3 text-sm text-content">Audience Display</h3>
+            <Field
+              label="Background theme"
+              helper="Applies only to the Audience screen (/display/audience) - the Stage screen is unaffected."
+            >
+              <select
+                value={formData.audience_background}
+                onChange={(e) => handleChange('audience_background', e.target.value)}
+                className={inputClass}
+              >
+                <option value="default">Default</option>
+                <option value="christmas">Christmas</option>
+                <option value="new_year">New Year / Crossover</option>
+              </select>
+            </Field>
+          </div>
+
+          <div className="border-t border-line pt-4">
             <h3 className="font-semibold mb-3 text-sm text-content">ProPresenter</h3>
 
             <div className="flex items-center mb-3">
